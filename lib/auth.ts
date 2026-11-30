@@ -27,10 +27,16 @@ const googleClientId =
 const googleClientSecret =
   process.env.GOOGLE_CLIENT_SECRET || process.env.GOOGLE_OAUTH_CLIENT_SECRET
 
+const PRODUCTION_CLIENT_URL = "https://hireloop-client-ivory.vercel.app"
+
 const baseURL =
   process.env.BETTER_AUTH_URL ||
   process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : undefined) ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined) ||
+  (process.env.NODE_ENV === "production" ? PRODUCTION_CLIENT_URL : undefined) ||
   "http://localhost:3000"
 
 export const auth = betterAuth({
@@ -39,11 +45,12 @@ export const auth = betterAuth({
   trustedOrigins: [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "https://hireloop-client-ivory.vercel.app",
+    "https://*.vercel.app",
     ...(process.env.NEXT_PUBLIC_APP_URL ? [process.env.NEXT_PUBLIC_APP_URL] : []),
     ...(process.env.BETTER_AUTH_URL ? [process.env.BETTER_AUTH_URL] : []),
     ...(process.env.VERCEL_URL ? [`https://${process.env.VERCEL_URL}`] : []),
     ...(process.env.VERCEL_PROJECT_PRODUCTION_URL ? [`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`] : []),
-    "https://*.vercel.app",
   ],
   database: mongodbAdapter(db, {
     client,

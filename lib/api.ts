@@ -7,7 +7,7 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_SERVER_URL ||
   (typeof window !== "undefined" && window.location.hostname === "localhost"
     ? "http://localhost:5000"
-    : "");
+    : "https://hireloop-server-psi-bice.vercel.app");
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   if (!API_BASE_URL) {
