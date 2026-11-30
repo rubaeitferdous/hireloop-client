@@ -5,12 +5,16 @@
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_SERVER_URL ||
-  (typeof window !== "undefined" && window.location.hostname !== "localhost"
-    ? ""
-    : "http://localhost:5000");
+  (typeof window !== "undefined" && window.location.hostname === "localhost"
+    ? "http://localhost:5000"
+    : "");
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${API_BASE_URL}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
+  if (!API_BASE_URL) {
+    throw new Error("Backend server URL (NEXT_PUBLIC_SERVER_URL) is not configured");
+  }
+
+  const url = `${API_BASE_URL.replace(/\/+$/, "")}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
   const headers = {
     "Content-Type": "application/json",
     ...(options.headers || {}),
@@ -21,15 +25,23 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     headers,
   });
 
+  const contentType = response.headers.get("content-type") || "";
+
   if (!response.ok) {
     let errorMsg = `API request failed with status ${response.status}`;
-    try {
-      const errJson = await response.json();
-      if (errJson.error) errorMsg = errJson.error;
-    } catch {
-      // ignore
+    if (contentType.includes("application/json")) {
+      try {
+        const errJson = await response.json();
+        if (errJson.error) errorMsg = errJson.error;
+      } catch {
+        // ignore
+      }
     }
     throw new Error(errorMsg);
+  }
+
+  if (!contentType.includes("application/json")) {
+    throw new Error(`Expected JSON response from backend but received ${contentType || "HTML/text"}`);
   }
 
   return response.json() as Promise<T>;

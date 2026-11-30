@@ -3,50 +3,42 @@ import { getSessionCookie } from "better-auth/cookies"
 
 /**
  * Route Protection Proxy / Middleware for HireLoop
- * Intercepts incoming requests to private pages (e.g., /dashboard and subroutes)
- * and redirects unauthenticated users to the login page (/sign-in).
+ * Intercepts incoming requests to private pages (/dashboard and subroutes)
+ * and safely redirects unauthenticated visitors to /sign-in.
  */
 export async function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl
+  try {
+    const { pathname } = request.nextUrl
 
-  // Inspect Better-Auth session tokens from cookies
-  const sessionToken =
-    getSessionCookie(request) ||
-    request.cookies.get("better-auth.session_token")?.value ||
-    request.cookies.get("__Secure-better-auth.session_token")?.value
+    // Only protect /dashboard and subroutes
+    if (pathname.startsWith("/dashboard")) {
+      const sessionToken =
+        getSessionCookie(request) ||
+        request.cookies.get("better-auth.session_token")?.value ||
+        request.cookies.get("__Secure-better-auth.session_token")?.value
 
-  const isAuth = Boolean(sessionToken)
+      if (!sessionToken) {
+        const signInUrl = new URL("/sign-in", request.url)
+        signInUrl.searchParams.set("callbackUrl", pathname)
+        return NextResponse.redirect(signInUrl)
+      }
+    }
 
-  // Protected paths that require an active session
-  const isProtectedPath = pathname.startsWith("/dashboard")
-
-  // Authentication pages (sign-in / sign-up)
-  const isAuthPage = pathname === "/sign-in" || pathname === "/sign-up"
-
-  // 1. Unauthenticated user trying to access protected dashboard routes
-  if (isProtectedPath && !isAuth) {
-    const signInUrl = new URL("/sign-in", request.url)
-    signInUrl.searchParams.set("callbackUrl", pathname)
-    return NextResponse.redirect(signInUrl)
+    return NextResponse.next()
+  } catch (err) {
+    console.error("Proxy route protection error:", err)
+    return NextResponse.next()
   }
-
-  // 2. Already logged in user navigating to /sign-in or /sign-up
-  if (isAuthPage && isAuth) {
-    return NextResponse.redirect(new URL("/dashboard", request.url))
-  }
-
-  return NextResponse.next()
 }
 
-export const middleware = proxy
+export default proxy
+export { proxy as middleware }
 
 export const config = {
   matcher: [
     /*
-     * Match all request paths for private dashboard suites and auth pages.
+     * Match private dashboard routes
      */
     "/dashboard/:path*",
-    "/sign-in",
-    "/sign-up",
   ],
 }
