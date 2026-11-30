@@ -9,6 +9,16 @@ import { PaymentModal } from "@/components/PaymentModal"
 export type ApplicationStatus = "Applied" | "Under Review" | "Shortlisted" | "Rejected" | "Offered"
 export type CompanyApprovalStatus = "Pending" | "Approved" | "Rejected"
 
+export interface DashboardNotification {
+  id: string
+  title: string
+  description: string
+  time: string
+  read: boolean
+  type: "application" | "status" | "billing" | "system"
+  link?: string
+}
+
 export interface ApplicationRecord {
   id: string
   jobId: string
@@ -22,6 +32,9 @@ export interface ApplicationRecord {
   coverLetter?: string
   appliedAt: string
   status: ApplicationStatus
+  notes?: string
+  interviewDate?: string
+  interviewLocation?: string
 }
 
 export interface PaymentTransaction {
@@ -87,15 +100,24 @@ interface DashboardContextType {
   registerOrUpdateCompany: (companyData: Partial<NonNullable<DashboardContextType["myCompany"]>>) => void
   recruiterJobs: Job[]
   addJob: (newJob: Omit<Job, "id" | "postedAt" | "companyId" | "companyName" | "companyLogo">) => boolean
+  updateJob: (jobId: string, updatedFields: Partial<Job>) => void
   deleteJob: (jobId: string) => void
   toggleJobClose: (jobId: string) => void
   updateApplicantStatus: (applicationId: string, newStatus: ApplicationStatus) => void
+  updateApplicationNotes: (applicationId: string, notes: string) => void
+  scheduleInterview: (applicationId: string, date: string, location?: string) => void
   recruiterPlan: {
     name: "Free" | "Growth" | "Enterprise"
     price: number
     activeJobsLimit: number
   }
   upgradeRecruiterPlan: (plan: "Free" | "Growth" | "Enterprise") => void
+
+  // Notifications
+  notifications: DashboardNotification[]
+  markNotificationRead: (id: string) => void
+  markAllNotificationsRead: () => void
+  addNotification: (notification: Omit<DashboardNotification, "id" | "time" | "read">) => void
 
   // Admin State & Actions
   users: PlatformUser[]
@@ -137,6 +159,9 @@ const initialApplications: ApplicationRecord[] = [
     resumeUrl: "/resumes/alex-rivera-resume.pdf",
     appliedAt: "5 days ago",
     status: "Shortlisted",
+    notes: "Candidate has stellar portfolio and design system expertise. Conduct technical interview round.",
+    interviewDate: "Dec 3, 2026 at 2:00 PM EST",
+    interviewLocation: "Google Meet (meet.google.com/hlo-air-lead)",
   },
   {
     id: "app-3",
@@ -277,6 +302,55 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = React.useState(false)
   const [paymentModalPlan, setPaymentModalPlan] = React.useState<"Pro" | "Premium">("Pro")
   const [paymentModalReason, setPaymentModalReason] = React.useState("")
+
+  // Notification Center State
+  const [notifications, setNotifications] = React.useState<DashboardNotification[]>([
+    {
+      id: "notif-1",
+      title: "Application Shortlisted! 🎉",
+      description: "Airbnb has shortlisted your application for Lead Product & Systems Designer.",
+      time: "10m ago",
+      read: false,
+      type: "status",
+      link: "/dashboard/seeker/applications",
+    },
+    {
+      id: "notif-2",
+      title: "New Candidate Application",
+      description: "Alex Rivera submitted a resume for Senior AI & Machine Learning Engineer.",
+      time: "1h ago",
+      read: false,
+      type: "application",
+      link: "/dashboard/recruiter/jobs/meta-senior-ai-engineer/applicants",
+    },
+    {
+      id: "notif-3",
+      title: "Free Quota Refreshed",
+      description: "You have 10 job applications available on your current Free plan.",
+      time: "1d ago",
+      read: true,
+      type: "billing",
+      link: "/dashboard/seeker/billing",
+    },
+  ])
+
+  const markNotificationRead = (id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)))
+  }
+
+  const markAllNotificationsRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))
+  }
+
+  const addNotification = (notification: Omit<DashboardNotification, "id" | "time" | "read">) => {
+    const newNotif: DashboardNotification = {
+      ...notification,
+      id: `notif-${Date.now()}`,
+      time: "Just now",
+      read: false,
+    }
+    setNotifications((prev) => [newNotif, ...prev])
+  }
 
   const openPaymentModal = (plan: "Pro" | "Premium" = "Pro", reason?: string) => {
     setPaymentModalPlan(plan)
@@ -527,6 +601,13 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     return true
   }
 
+  const updateJob = (jobId: string, updatedFields: Partial<Job>) => {
+    setRecruiterJobs((prev) =>
+      prev.map((j) => (j.id === jobId ? { ...j, ...updatedFields } : j))
+    )
+    api.updateJob(jobId, updatedFields).catch((err) => console.warn("Backend update job error:", err))
+  }
+
   const deleteJob = (jobId: string) => {
     setRecruiterJobs((prev) => prev.filter((j) => j.id !== jobId))
     api.deleteJob(jobId).catch((err) => console.warn("Backend delete job error:", err))
@@ -547,10 +628,42 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   }
 
   const updateApplicantStatus = (applicationId: string, newStatus: ApplicationStatus) => {
+    const targetApp = applications.find((a) => a.id === applicationId)
     setApplications((prev) =>
       prev.map((app) => (app.id === applicationId ? { ...app, status: newStatus } : app))
     )
+    if (targetApp) {
+      addNotification({
+        title: `Status Updated: ${newStatus}`,
+        description: `Candidate application for ${targetApp.jobTitle} changed to "${newStatus}".`,
+        type: "status",
+        link: `/dashboard/recruiter/jobs/${targetApp.jobId}/applicants`,
+      })
+    }
     api.updateApplicationStatus(applicationId, newStatus).catch((err) => console.warn("Backend update applicant status error:", err))
+  }
+
+  const updateApplicationNotes = (applicationId: string, notes: string) => {
+    setApplications((prev) =>
+      prev.map((app) => (app.id === applicationId ? { ...app, notes } : app))
+    )
+  }
+
+  const scheduleInterview = (applicationId: string, date: string, location: string = "Google Meet (meet.google.com/hlo-hire-talk)") => {
+    setApplications((prev) =>
+      prev.map((app) =>
+        app.id === applicationId
+          ? { ...app, status: "Shortlisted", interviewDate: date, interviewLocation: location }
+          : app
+      )
+    )
+    addNotification({
+      title: "Interview Scheduled! 📅",
+      description: `Interview confirmed on ${date} via ${location}.`,
+      type: "status",
+      link: "/dashboard/seeker/applications",
+    })
+    api.updateApplicationStatus(applicationId, "Shortlisted").catch((err) => console.warn("Backend schedule interview status error:", err))
   }
 
   const upgradeRecruiterPlan = (plan: "Free" | "Growth" | "Enterprise") => {
@@ -654,11 +767,18 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         registerOrUpdateCompany,
         recruiterJobs,
         addJob,
+        updateJob,
         deleteJob,
         toggleJobClose,
         updateApplicantStatus,
+        updateApplicationNotes,
+        scheduleInterview,
         recruiterPlan,
         upgradeRecruiterPlan,
+        notifications,
+        markNotificationRead,
+        markAllNotificationsRead,
+        addNotification,
         users,
         toggleUserRole,
         toggleUserStatus,

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Search, UserCheck, UserX, Shield, Briefcase, User, CheckCircle2 } from "lucide-react"
+import { Search, UserCheck, UserX, Shield, Briefcase, User, CheckCircle2, Download } from "lucide-react"
 
 import { useDashboard } from "@/lib/dashboard-context"
 
@@ -10,6 +10,29 @@ export default function AdminUsersPage() {
   const [searchEmail, setSearchEmail] = React.useState("")
   const [roleFilter, setRoleFilter] = React.useState<string>("All")
   const [actionAlert, setActionAlert] = React.useState<string | null>(null)
+
+  const handleExportCSV = () => {
+    if (filteredUsers.length === 0) return
+
+    const headers = ["User ID", "Name", "Email", "Role", "Join Date", "Account Status"]
+    const rows = filteredUsers.map((u) => [
+      `"${u.id}"`,
+      `"${u.name}"`,
+      `"${u.email}"`,
+      `"${u.role}"`,
+      `"${u.joinedAt}"`,
+      `"${u.status}"`,
+    ])
+
+    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const encodedUri = encodeURI(csvContent)
+    const link = document.createElement("a")
+    link.setAttribute("href", encodedUri)
+    link.setAttribute("download", `platform_users_${Date.now()}.csv`)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
 
   const filteredUsers = users.filter((u) => {
     if (searchEmail.trim() && !u.email.toLowerCase().includes(searchEmail.toLowerCase())) {
@@ -46,6 +69,17 @@ export default function AdminUsersPage() {
             Control roles, elevate seekers to recruiters, and suspend or activate accounts.
           </p>
         </div>
+
+        {users.length > 0 && (
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-white/80 hover:bg-white/[0.08] hover:text-white transition-colors self-start sm:self-auto"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export Users CSV</span>
+          </button>
+        )}
       </div>
 
       {actionAlert && (
